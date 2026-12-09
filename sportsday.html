@@ -1,0 +1,2415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sports Day Live Announcer & Track Results</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tone.js for subtle audio chimes -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Custom scrollbar for sleekness */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Animation for newly arrived cards */
+        @keyframes pulseHighlight {
+            0% { transform: scale(0.98); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            50% { transform: scale(1.01); box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        .new-card-anim {
+            animation: pulseHighlight 0.8s ease-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation & Mode Switcher -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row items-center justify-between py-3 gap-3">
+                <!-- Brand & Status -->
+                <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+                    <div class="flex items-center gap-2.5">
+                        <div class="bg-amber-500 text-slate-950 p-2 rounded-xl font-black shadow-inner">
+                            <i data-lucide="trophy" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-none">SportsDay<span class="text-amber-400">Live</span></h1>
+                            <div class="flex items-center gap-1.5 mt-1">
+                                <span id="connection-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                                <span id="connection-text" class="text-xs text-slate-300 font-medium">Connecting...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Unannounced Badge -->
+                    <div class="sm:hidden flex items-center gap-2">
+                        <span id="mobile-pending-badge" class="bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded-full hidden">0 New</span>
+                    </div>
+                </div>
+
+                <!-- Room Code + Mode Switcher Tabs -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                    <!-- Room Code Input -->
+                    <div class="flex items-center bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 gap-1.5">
+                        <i data-lucide="key-round" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                        <label for="room-code-input" class="text-[11px] font-bold text-slate-400 uppercase">Room:</label>
+                        <input type="text" id="room-code-input" value="SPORTS2026" maxlength="20"
+                            class="bg-transparent text-white text-xs font-extrabold uppercase tracking-wider w-24 focus:outline-none focus:text-amber-300"
+                            title="Both phone and laptop must use the same Room Code">
+                        <button type="button" onclick="openFirebaseConfigModal()" class="text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-md transition" title="Configure Firebase for NAS / Standalone Hosting">
+                            DB Config
+                        </button>
+                        <button type="button" onclick="copyShareableSetupLink()" class="text-[11px] font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-md transition" title="Copy URL with Room & DB Config included">
+                            Copy Link
+                        </button>
+                    </div>
+
+                    <!-- Navigation Tabs -->
+                    <nav class="flex bg-slate-800 p-1 rounded-xl border border-slate-700" aria-label="View Modes">
+                        <button id="tab-track" onclick="switchMode('track')" class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 bg-amber-500 text-slate-950 shadow">
+                            <i data-lucide="check-square" class="w-4 h-4"></i>
+                            <span>Track MCQ</span>
+                        </button>
+                        <button id="tab-commentary" onclick="switchMode('commentary')" class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 text-slate-300 hover:text-white">
+                            <i data-lucide="mic" class="w-4 h-4"></i>
+                            <span>Commentary</span>
+                            <span id="desktop-pending-badge" class="bg-rose-500 text-white text-xs font-extrabold px-2 py-0.5 rounded-full ml-0.5 hidden">0</span>
+                        </button>
+                        <button id="tab-roster" onclick="switchMode('roster')" class="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 text-slate-300 hover:text-white">
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                            <span>Roster Setup</span>
+                        </button>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Custom Toast / Notification Banner -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ===================================================================== -->
+        <!-- VIEW 1: TRACK INPUT (MOBILE MCQ PARTICIPANT PICKER)                   -->
+        <!-- ===================================================================== -->
+        <section id="view-track" class="max-w-2xl mx-auto space-y-5">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <!-- Form Header -->
+                <div class="bg-slate-50 border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-900">Track MCQ Result Sender</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Tap Event, Category, Position & select runner card</p>
+                    </div>
+                    <button type="button" onclick="resetTrackSelection()" class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-300 px-3 py-1.5 rounded-lg shadow-2xs active:scale-95 transition">
+                        Reset Selection
+                    </button>
+                </div>
+
+                <div class="p-5 space-y-6">
+                    <!-- STEP 1: Select Event -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-500">
+                                Step 1: Select Event <span class="text-rose-500">*</span>
+                            </label>
+                            <button type="button" onclick="toggleCustomEventInput()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                                <span>Custom Event</span>
+                            </button>
+                        </div>
+
+                        <div id="track-event-pills" class="flex flex-wrap gap-2">
+                            <!-- Populated dynamically from roster -->
+                        </div>
+
+                        <!-- Optional Custom Event Input -->
+                        <div id="custom-event-box" class="hidden mt-2.5 flex gap-2">
+                            <input type="text" id="custom-event-input" placeholder="Type custom event name..."
+                                class="flex-1 px-3.5 py-2 text-sm font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none">
+                            <button type="button" onclick="applyCustomEvent()" class="px-4 py-2 bg-slate-900 text-white text-xs font-extrabold rounded-xl">
+                                Use
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- STEP 2: Select Category -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-500">
+                                Step 2: Select Category <span class="text-rose-500">*</span>
+                            </label>
+                            <button type="button" onclick="toggleCustomCategoryInput()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                                <span>Custom Category</span>
+                            </button>
+                        </div>
+
+                        <div id="track-category-pills" class="flex flex-wrap gap-2">
+                            <!-- Populated dynamically for selected event -->
+                        </div>
+
+                        <!-- Optional Custom Category Input -->
+                        <div id="custom-category-box" class="hidden mt-2.5 flex gap-2">
+                            <input type="text" id="custom-category-input" placeholder="e.g., U-14 Boys"
+                                class="flex-1 px-3.5 py-2 text-sm font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none">
+                            <button type="button" onclick="applyCustomCategory()" class="px-4 py-2 bg-slate-900 text-white text-xs font-extrabold rounded-xl">
+                                Use
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: Position Selector -->
+                    <div>
+                        <label class="block text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
+                            Step 3: Select Position <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                            <button type="button" data-pos="1st Place" onclick="selectPosition(this)" class="pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-950 font-extrabold shadow-2xs transition active:scale-95">
+                                <span class="text-base">🥇 1st</span>
+                                <span class="text-[10px] uppercase tracking-wider">Gold</span>
+                            </button>
+                            <button type="button" data-pos="2nd Place" onclick="selectPosition(this)" class="pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition active:scale-95">
+                                <span class="text-base">🥈 2nd</span>
+                                <span class="text-[10px] uppercase tracking-wider">Silver</span>
+                            </button>
+                            <button type="button" data-pos="3rd Place" onclick="selectPosition(this)" class="pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition active:scale-95">
+                                <span class="text-base">🥉 3rd</span>
+                                <span class="text-[10px] uppercase tracking-wider">Bronze</span>
+                            </button>
+                            <button type="button" data-pos="4th Place" onclick="selectPosition(this)" class="pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition active:scale-95">
+                                <span class="text-base">🏅 4th</span>
+                                <span class="text-[10px] uppercase tracking-wider">Fourth</span>
+                            </button>
+                            <button type="button" data-pos="Participant" onclick="selectPosition(this)" class="pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition active:scale-95">
+                                <span class="text-base">🏃 Part.</span>
+                                <span class="text-[10px] uppercase tracking-wider">Runner</span>
+                            </button>
+                        </div>
+                        <input type="hidden" id="selected-position" value="1st Place">
+                    </div>
+
+                    <!-- STEP 4: MCQ Participant Selector -->
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                <span>Step 4: Tap Runner (MCQ Options)</span>
+                                <span id="mcq-count-badge" class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-[11px] font-extrabold">0</span>
+                            </label>
+
+                            <!-- Search Filter for large heats -->
+                            <div class="relative w-full sm:w-52">
+                                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5"></i>
+                                <input type="text" id="mcq-search-input" oninput="renderMcqList()" placeholder="Filter name or class..."
+                                    class="w-full pl-8 pr-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                        </div>
+
+                        <!-- MCQ Option Cards Container -->
+                        <div id="mcq-options-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                            <!-- Radio-style A, B, C, D cards rendered dynamically -->
+                        </div>
+
+                        <!-- Walk-in / Unlisted Runner Toggle -->
+                        <div class="pt-2 border-t border-slate-200">
+                            <button type="button" onclick="toggleWalkInForm()" class="text-xs font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+                                <i data-lucide="user-plus" class="w-3.5 h-3.5 text-amber-600"></i>
+                                <span>Runner not in list? Tap for Walk-in Entry</span>
+                            </button>
+
+                            <div id="walkin-form-box" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white p-3 rounded-xl border border-slate-300">
+                                <input type="text" id="walkin-name" placeholder="Runner Full Name" oninput="selectWalkInMode()"
+                                    class="sm:col-span-2 px-3 py-2 text-sm font-bold bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                                <input type="text" id="walkin-class" placeholder="Class (e.g. 9A)" oninput="selectWalkInMode()"
+                                    class="px-3 py-2 text-sm font-bold uppercase bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Submit Button -->
+                    <div class="pt-1">
+                        <button type="button" id="btn-send-mcq" onclick="submitMcqResult()"
+                            class="w-full py-4 px-5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-extrabold text-base rounded-xl shadow-md active:scale-[0.99] transition flex items-center justify-center gap-2.5">
+                            <i data-lucide="send" class="w-5 h-5 text-amber-400"></i>
+                            <span id="btn-send-mcq-label">Select a Runner Above</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Broadcast to Commentary Stage Controller (Pre-Race Lineup -> Live -> Finish) -->
+            <div class="bg-slate-900 text-white rounded-2xl shadow-md border border-slate-800 p-4 sm:p-5 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        <h3 class="text-sm font-black uppercase tracking-wider text-amber-400">Broadcast Stage to Laptop</h3>
+                    </div>
+                    <span id="track-stage-badge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                        Not Broadcasting
+                    </span>
+                </div>
+                <p class="text-xs text-slate-300">
+                    Push the selected Event & Category lineup to the Commentary Box before the race starts, then switch to Finish when they cross the line.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button type="button" id="btn-stage-lineup" onclick="broadcastRaceStage('lineup')"
+                        class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 transition">
+                        <i data-lucide="list-ordered" class="w-4 h-4"></i>
+                        <span>1. Send Start Lineup</span>
+                    </button>
+                    <button type="button" id="btn-stage-racing" onclick="broadcastRaceStage('racing')"
+                        class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 transition">
+                        <i data-lucide="zap" class="w-4 h-4"></i>
+                        <span>2. Race Started / Live</span>
+                    </button>
+                    <button type="button" id="btn-stage-finished" onclick="broadcastRaceStage('finished')"
+                        class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 transition">
+                        <i data-lucide="flag" class="w-4 h-4"></i>
+                        <span>3. Finish & Log Winners</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Recent Submissions Mini-Log on Mobile -->
+            <div>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5 px-1">Recently Sent from Track</h3>
+                <div id="mobile-recent-list" class="space-y-2">
+                    <div class="text-center py-6 bg-white rounded-xl border border-slate-200 text-sm text-slate-400">
+                        No results sent yet today.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- ===================================================================== -->
+        <!-- VIEW 2: COMMENTARY BOX (LAPTOP BROADCAST CONSOLE)                     -->
+        <!-- ===================================================================== -->
+        <section id="view-commentary" class="hidden space-y-6">
+            
+            <!-- Top Control & Filter Bar -->
+            <div class="bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-md border border-slate-800 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+                
+                <!-- Left: Title & Counters -->
+                <div class="flex items-center justify-between lg:justify-start gap-4">
+                    <div>
+                        <h2 class="text-xl font-black tracking-tight flex items-center gap-2">
+                            <span>Live Broadcast Console</span>
+                        </h2>
+                        <p class="text-xs text-slate-400">Results sync live from the track MCQ picker</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="stat-unannounced" class="px-3 py-1 bg-rose-500/20 text-rose-300 font-extrabold text-xs rounded-full border border-rose-500/40">
+                            0 To Announce
+                        </span>
+                        <span id="stat-total" class="px-3 py-1 bg-slate-800 text-slate-300 font-bold text-xs rounded-full border border-slate-700">
+                            0 Total
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Right: Filters & Audio Chime Toggle -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <!-- Event Filter Dropdown -->
+                    <div class="relative flex-1 sm:flex-none min-w-[160px]">
+                        <select id="filter-event" onchange="renderCommentaryFeed()" class="w-full appearance-none bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm font-bold rounded-xl px-3.5 py-2.5 pr-8 focus:ring-2 focus:ring-amber-500 outline-none">
+                            <option value="ALL">All Events</option>
+                        </select>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none"></i>
+                    </div>
+
+                    <!-- Category Filter Dropdown -->
+                    <div class="relative flex-1 sm:flex-none min-w-[150px]">
+                        <select id="filter-category" onchange="renderCommentaryFeed()" class="w-full appearance-none bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm font-bold rounded-xl px-3.5 py-2.5 pr-8 focus:ring-2 focus:ring-amber-500 outline-none">
+                            <option value="ALL">All Categories</option>
+                        </select>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none"></i>
+                    </div>
+
+                    <!-- Status Filter -->
+                    <div class="flex bg-slate-800 p-1 rounded-xl border border-slate-700">
+                        <button id="filter-status-unannounced" onclick="setStatusFilter('unannounced')" class="px-3 py-1.5 text-xs font-extrabold rounded-lg bg-amber-500 text-slate-950 shadow-2xs transition">
+                            Queue
+                        </button>
+                        <button id="filter-status-all" onclick="setStatusFilter('all')" class="px-3 py-1.5 text-xs font-bold rounded-lg text-slate-300 hover:text-white transition">
+                            Show All
+                        </button>
+                    </div>
+
+                    <!-- Audio Chime Toggle -->
+                    <button id="btn-audio-toggle" onclick="toggleAudioChime()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition" title="Play a subtle chime when new results arrive">
+                        <i id="audio-icon" data-lucide="volume-x" class="w-4 h-4 text-slate-400"></i>
+                        <span id="audio-label">Chime Off</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ================================================================= -->
+            <!-- LIVE TRACK STAGE HERO PANEL (PRE-RACE LINEUP -> LIVE -> PODIUM)   -->
+            <!-- ================================================================= -->
+            <div id="live-stage-panel" class="bg-white rounded-2xl border-2 border-indigo-600 shadow-lg overflow-hidden">
+                <!-- Stage Top Banner -->
+                <div id="stage-banner-header" class="bg-indigo-950 text-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div id="stage-status-pill" class="px-3 py-1 rounded-full bg-indigo-500/30 border border-indigo-400 text-indigo-200 text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-indigo-300 animate-ping"></span>
+                            <span id="stage-status-text">PRE-RACE LINEUP</span>
+                        </div>
+                        <div>
+                            <h3 id="stage-event-title" class="text-lg sm:text-2xl font-black tracking-tight text-white">
+                                Waiting for Race Lineup...
+                            </h3>
+                        </div>
+                    </div>
+
+                    <!-- Manual Event Selector / Advance Controls for Commentator -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="stage-manual-selector" onchange="handleManualStageSelect(this.value)"
+                            class="bg-slate-900/90 border border-indigo-400/50 text-white text-xs font-bold rounded-xl px-3 py-2 focus:ring-2 focus:ring-amber-400 outline-none">
+                            <option value="">Browse Upcoming Lineups...</option>
+                        </select>
+                        <button type="button" onclick="advanceToNextRosterRace()" title="Load next event lineup"
+                            class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold rounded-xl transition flex items-center gap-1">
+                            <span>Next Event</span>
+                            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stage Body: Either Lane-by-Lane Lineup OR Official Podium Results -->
+                <div id="stage-body-content" class="p-5 sm:p-6 bg-slate-50/70">
+                    <!-- Dynamic content injected by renderLiveTrackStage() -->
+                </div>
+            </div>
+
+            <!-- READY TO ANNOUNCE (UNANNOUNCED QUEUE) -->
+            <div id="unannounced-section" class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-black uppercase tracking-wider text-rose-600 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping"></span>
+                        Ready to Announce (Live Queue)
+                    </h3>
+                </div>
+
+                <!-- Grid of Large High-Contrast Cards -->
+                <div id="unannounced-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <!-- Dynamic cards injected here -->
+                </div>
+
+                <!-- Empty State when all caught up -->
+                <div id="unannounced-empty" class="hidden bg-white rounded-2xl border-2 border-dashed border-slate-300 p-12 text-center">
+                    <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="check-check" class="w-8 h-8"></i>
+                    </div>
+                    <h4 class="text-lg font-extrabold text-slate-900">All Caught Up!</h4>
+                    <p class="text-sm text-slate-500 max-w-md mx-auto mt-1">
+                        There are no pending results to announce. Winners tapped on the track phone will appear here automatically.
+                    </p>
+                </div>
+            </div>
+
+            <!-- ANNOUNCED HISTORY SECTION -->
+            <div id="announced-section" class="pt-6 border-t border-slate-200 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-2">
+                        <i data-lucide="history" class="w-4 h-4"></i>
+                        Announced Archive
+                    </h3>
+                    <span id="announced-count-label" class="text-xs font-semibold text-slate-400">0 announced</span>
+                </div>
+
+                <div id="announced-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Dynamic announced cards injected here -->
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- ===================================================================== -->
+        <!-- VIEW 3: ROSTER SETUP (BULK IMPORT & MASTER LIST MANAGER)              -->
+        <!-- ===================================================================== -->
+        <section id="view-roster" class="hidden space-y-6">
+            
+            <!-- Top Banner -->
+            <div class="bg-white p-5 rounded-2xl shadow-xs border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-black text-slate-900">Master Runner Roster Setup</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Import tomorrow's participant list here — it syncs live to the Track MCQ screen on mobile.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" onclick="loadSampleRoster()" class="px-4 py-2.5 bg-amber-100 hover:bg-amber-200 text-amber-950 font-extrabold text-xs rounded-xl border border-amber-300 transition flex items-center gap-1.5">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-amber-600"></i>
+                        <span>Load Sample Roster</span>
+                    </button>
+                    <button type="button" onclick="confirmClearRoster()" class="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs rounded-xl border border-rose-200 transition flex items-center gap-1.5">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span>Clear Entire Roster</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Two-Column Import Tools: Smart Bulk Paste + Single Runner Add -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Left (7 cols): Smart Bulk Paste -->
+                <div class="lg:col-span-7 bg-white rounded-2xl shadow-xs border border-slate-200 p-5 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="clipboard-paste" class="w-5 h-5 text-indigo-600"></i>
+                            <span>Smart Bulk Paste (Fastest for Tomorrow's List)</span>
+                        </h3>
+                    </div>
+
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs text-slate-600 space-y-1.5">
+                        <p class="font-bold text-slate-800">Paste in either format (from WhatsApp, Excel, or Notes):</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="text-indigo-600 font-bold block mb-0.5">Format A (Pipe / Comma + Lane):</span>
+                                100m Sprint | U-14 Boys | Aarav Sharma - 9A | Lane 1<br>
+                                100m Sprint | U-14 Boys | Rohan Verma - 9B | Lane 2
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-slate-200">
+                                <span class="text-emerald-600 font-bold block mb-0.5">Format B (Grouped Header):</span>
+                                [200m Sprint - U-17 Girls]<br>
+                                Lane 1: Ananya Deshmukh - 11A<br>
+                                Lane 2: Kavya Nair - 11C
+                            </div>
+                        </div>
+                    </div>
+
+                    <textarea id="bulk-paste-textarea" rows="7" placeholder="Paste your list of events, categories, runners, and classes here..."
+                        class="w-full p-3.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white outline-none transition"></textarea>
+
+                    <div class="flex items-center justify-between gap-3">
+                        <span id="bulk-parse-preview" class="text-xs font-semibold text-slate-500">Supports comma, pipe (|), or tab-separated lists</span>
+                        <button type="button" onclick="handleBulkImport()" id="btn-bulk-import"
+                            class="px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm rounded-xl shadow-xs transition flex items-center gap-2">
+                            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                            <span>Import Runners to Live Roster</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right (5 cols): Quick Single Runner Add -->
+                <div class="lg:col-span-5 bg-white rounded-2xl shadow-xs border border-slate-200 p-5 space-y-4">
+                    <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="user-plus" class="w-5 h-5 text-emerald-600"></i>
+                        <span>Add Single Runner</span>
+                    </h3>
+
+                    <form onsubmit="handleSingleRosterAdd(event)" class="space-y-3.5">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Event Name *</label>
+                            <input type="text" id="single-event" required placeholder="e.g., 100m Sprint" list="existing-events-datalist"
+                                class="w-full px-3.5 py-2.5 text-sm font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                            <datalist id="existing-events-datalist"></datalist>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Category *</label>
+                            <input type="text" id="single-category" required placeholder="e.g., U-14 Boys"
+                                class="w-full px-3.5 py-2.5 text-sm font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+
+                        <div class="grid grid-cols-4 gap-2.5">
+                            <div class="col-span-2">
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Student Name *</label>
+                                <input type="text" id="single-name" required placeholder="e.g., Kabir Joshi"
+                                    class="w-full px-3.5 py-2.5 text-sm font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Class *</label>
+                                <input type="text" id="single-class" required placeholder="8-B"
+                                    class="w-full px-3.5 py-2.5 text-sm font-bold uppercase bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Track/Lane</label>
+                                <input type="text" id="single-lane" placeholder="Lane 1"
+                                    class="w-full px-3.5 py-2.5 text-sm font-bold bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm rounded-xl transition flex items-center justify-center gap-2">
+                            <i data-lucide="plus" class="w-4 h-4 text-emerald-400"></i>
+                            <span>Add Runner to Roster</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Organized Master Roster Preview -->
+            <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                        <i data-lucide="list-checks" class="w-4 h-4"></i>
+                        <span>Active Master Roster (<span id="roster-total-count">0</span> Runners)</span>
+                    </h3>
+                </div>
+
+                <div id="roster-grouped-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Grouped Event + Category cards injected here -->
+                </div>
+            </div>
+
+            <!-- Custom Confirmation Modal for Clearing Roster -->
+            <div id="clear-roster-modal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4">
+                    <div class="flex items-center gap-3 text-rose-600">
+                        <div class="p-2.5 bg-rose-100 rounded-xl">
+                            <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                        </div>
+                        <h4 class="text-lg font-black text-slate-900">Clear Entire Roster?</h4>
+                    </div>
+                    <p class="text-sm text-slate-600">
+                        This will remove all registered runners from the current Room (<span id="modal-room-name" class="font-bold text-slate-900">SPORTS2026</span>). Race results already sent will remain safe.
+                    </p>
+                    <div class="flex items-center justify-end gap-2.5 pt-2">
+                        <button type="button" onclick="closeClearRosterModal()" class="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl">
+                            Cancel
+                        </button>
+                        <button type="button" onclick="executeClearRoster()" class="px-4 py-2 text-sm font-extrabold bg-rose-600 hover:bg-rose-700 text-white rounded-xl">
+                            Yes, Clear Roster
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Firebase Configuration Modal (for Netlify / Standalone Hosting) -->
+    <div id="firebase-config-modal" class="hidden fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-amber-100 text-amber-700 rounded-xl">
+                        <i data-lucide="database" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-base font-black text-slate-900">Firebase Live Sync Config</h4>
+                        <p class="text-xs text-slate-500">Required when hosting on Netlify without injected environment config</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeFirebaseConfigModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Paste either a JSON object or your Firebase <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">firebaseConfig = { ... }</code> snippet from your Firebase Console → Project Settings → Your Apps. Saved in this browser.
+            </p>
+
+            <textarea id="firebase-config-input" rows="7" placeholder='{
+  "apiKey": "AIza...",
+  "authDomain": "your-app.firebaseapp.com",
+  "projectId": "your-app-id",
+  "storageBucket": "your-app.appspot.com",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abcdef"
+}' class="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 focus:bg-white outline-none"></textarea>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+                <button type="button" onclick="clearSavedFirebaseConfig()" class="px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition">
+                    Clear Saved Config
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeFirebaseConfigModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition">
+                        Cancel
+                    </button>
+                    <button type="button" onclick="saveFirebaseConfigFromModal()" class="px-4 py-2 text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition">
+                        Save & Connect
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK & Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Global State ---
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let roomCode = 'SPORTS2026';
+
+        let rosterData = [];     // [{ id, eventName, category, studentName, studentClass, lane }]
+        let resultsData = [];    // [{ id, eventName, category, position, studentName, studentClass, lane, announced, createdAtMs }]
+        let activeRaceState = null; // { eventName, category, status: 'lineup' | 'racing' | 'finished', updatedAtMs }
+
+        let unsubscribeResults = null;
+        let unsubscribeRoster = null;
+        let unsubscribeActiveRace = null;
+
+        let isInitialLoad = true;
+        let audioEnabled = false;
+        let statusFilter = 'unannounced';
+
+        // Track MCQ Selection State
+        let selectedEvent = '';
+        let selectedCategory = '';
+        let selectedPosition = '1st Place';
+        let selectedRunner = null; // { id, studentName, studentClass, lane, isWalkIn }
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sports-day-live';
+
+        // =====================================================================
+        // NAVIGATION, ROOM SYNC & UTILITY HELPERS
+        // =====================================================================
+        window.switchMode = function(mode) {
+            const views = {
+                track: document.getElementById('view-track'),
+                commentary: document.getElementById('view-commentary'),
+                roster: document.getElementById('view-roster')
+            };
+            const tabs = {
+                track: document.getElementById('tab-track'),
+                commentary: document.getElementById('tab-commentary'),
+                roster: document.getElementById('tab-roster')
+            };
+
+            const activeCls = "flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 bg-amber-500 text-slate-950 shadow";
+            const inactiveCls = "flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 text-slate-300 hover:text-white";
+
+            Object.keys(views).forEach(key => {
+                if (views[key]) {
+                    views[key].classList.toggle('hidden', key !== mode);
+                }
+                if (tabs[key]) {
+                    tabs[key].className = key === mode ? activeCls : inactiveCls;
+                }
+            });
+
+            if (window.location.hash !== `#${mode}`) {
+                history.replaceState(null, '', `#${mode}`);
+            }
+            lucide.createIcons();
+        };
+
+        window.applyRoomCode = function() {
+            const input = document.getElementById('room-code-input');
+            if (!input) return;
+            const cleaned = input.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+            if (!cleaned) {
+                showToast("Enter a valid Room Code.", "error");
+                return;
+            }
+            roomCode = cleaned;
+            input.value = roomCode;
+            localStorage.setItem('sportsday_room_code', roomCode);
+            const modalRoom = document.getElementById('modal-room-name');
+            if (modalRoom) modalRoom.textContent = roomCode;
+
+            isInitialLoad = true;
+            attachFirestoreListeners();
+            showToast(`Synced to Room: ${roomCode}`, "success");
+        };
+
+        function escapeHTML(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function escapeAttr(str) {
+            return escapeHTML(str);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-500',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-bold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        window.toggleAudioChime = async function() {
+            audioEnabled = !audioEnabled;
+            const icon = document.getElementById('audio-icon');
+            const label = document.getElementById('audio-label');
+            const btn = document.getElementById('btn-audio-toggle');
+
+            if (audioEnabled) {
+                try {
+                    if (window.Tone && Tone.context.state !== 'running') {
+                        await Tone.start();
+                    }
+                    playNotificationChime();
+                } catch (e) {
+                    console.warn("Audio start blocked:", e);
+                }
+                if (icon) icon.setAttribute('data-lucide', 'volume-2');
+                if (label) label.textContent = 'Chime On';
+                if (btn) btn.className = "flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-amber-500/50 bg-amber-500/20 text-amber-300 text-xs font-bold transition";
+                showToast("Notification chime enabled", "info");
+            } else {
+                if (icon) icon.setAttribute('data-lucide', 'volume-x');
+                if (label) label.textContent = 'Chime Off';
+                if (btn) btn.className = "flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition";
+            }
+            lucide.createIcons();
+        };
+
+        function playNotificationChime() {
+            if (!audioEnabled || !window.Tone) return;
+            try {
+                const synth = new Tone.Synth({
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.02, decay: 0.15, sustain: 0.1, release: 0.4 }
+                }).toDestination();
+                const now = Tone.now();
+                synth.triggerAttackRelease("C5", "16n", now);
+                synth.triggerAttackRelease("G5", "8n", now + 0.12);
+            } catch (e) {
+                console.warn("Chime playback error:", e);
+            }
+        }
+
+        function updateConnectionStatus(connected, labelText) {
+            const dot = document.getElementById('connection-dot');
+            const text = document.getElementById('connection-text');
+            if (!dot || !text) return;
+
+            if (connected) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+                text.textContent = labelText || `Live • Room ${roomCode}`;
+            } else {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse";
+                text.textContent = labelText || "Disconnected";
+            }
+        }
+
+        // =====================================================================
+        // FIREBASE INITIALIZATION & REAL-TIME LISTENERS
+        // =====================================================================
+        const FIREBASE_CONFIG_STORAGE_KEY = 'sportsday_firebase_config';
+
+        function encodeConfigForHash(configObj) {
+            const jsonStr = JSON.stringify(configObj);
+            const bytes = new TextEncoder().encode(jsonStr);
+            let binStr = '';
+            for (let i = 0; i < bytes.length; i++) {
+                binStr += String.fromCharCode(bytes[i]);
+            }
+            return encodeURIComponent(btoa(binStr));
+        }
+
+        function decodeConfigFromHash(encodedStr) {
+            if (!encodedStr) return null;
+            const binStr = atob(decodeURIComponent(encodedStr));
+            const bytes = new Uint8Array(binStr.length);
+            for (let i = 0; i < binStr.length; i++) {
+                bytes[i] = binStr.charCodeAt(i);
+            }
+            const jsonStr = new TextDecoder().decode(bytes);
+            return JSON.parse(jsonStr);
+        }
+
+        function consumeConfigFromUrlHash() {
+            const rawHash = window.location.hash.replace(/^#/, '');
+            if (!rawHash) return null;
+
+            const params = new URLSearchParams(rawHash.replace(/^\//, ''));
+            const fbParam = params.get('fb');
+            const roomParam = params.get('room');
+
+            if (roomParam) {
+                const cleanedRoom = roomParam.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+                if (cleanedRoom) {
+                    roomCode = cleanedRoom;
+                    localStorage.setItem('sportsday_room_code', roomCode);
+                    const roomInput = document.getElementById('room-code-input');
+                    if (roomInput) roomInput.value = roomCode;
+                }
+            }
+
+            if (fbParam) {
+                try {
+                    const parsed = decodeConfigFromHash(fbParam);
+                    if (parsed && parsed.apiKey && parsed.projectId) {
+                        localStorage.setItem(FIREBASE_CONFIG_STORAGE_KEY, JSON.stringify(parsed, null, 2));
+                        return parsed;
+                    }
+                } catch (err) {
+                    console.warn("Could not decode Firebase config from URL hash:", err);
+                }
+            }
+            return null;
+        }
+
+        window.copyShareableSetupLink = function() {
+            const firebaseConfig = resolveFirebaseConfig();
+            if (!firebaseConfig) {
+                showToast("Set DB Config first so the link includes your database config.", "error");
+                openFirebaseConfigModal();
+                return;
+            }
+
+            const currentMode = (!document.getElementById('view-commentary')?.classList.contains('hidden'))
+                ? 'commentary'
+                : (!document.getElementById('view-roster')?.classList.contains('hidden'))
+                    ? 'roster'
+                    : 'track';
+
+            const encodedFb = encodeConfigForHash(firebaseConfig);
+            const baseUrl = `${window.location.origin}${window.location.pathname}`;
+            const shareUrl = `${baseUrl}#${currentMode}&room=${encodeURIComponent(roomCode)}&fb=${encodedFb}`;
+
+            const helper = document.createElement('textarea');
+            helper.value = shareUrl;
+            helper.setAttribute('readonly', '');
+            helper.style.position = 'absolute';
+            helper.style.left = '-9999px';
+            document.body.appendChild(helper);
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast("Copied link with Room & DB Config!", "success");
+            } catch (err) {
+                console.error("Copy failed:", err);
+                showToast("Could not copy automatically—copy from address bar.", "error");
+            } finally {
+                document.body.removeChild(helper);
+            }
+        };
+
+        function parseFirebaseConfigInput(raw) {
+            if (!raw) return null;
+            if (typeof raw === 'object') return raw;
+            const trimmed = String(raw).trim();
+            if (!trimmed) return null;
+
+            try {
+                return JSON.parse(trimmed);
+            } catch (_) {
+                // Support JS object literal like: const firebaseConfig = { apiKey: "...", ... };
+                const braceStart = trimmed.indexOf('{');
+                const braceEnd = trimmed.lastIndexOf('}');
+                if (braceStart === -1 || braceEnd === -1 || braceEnd <= braceStart) {
+                    throw new Error("Could not find a valid config object.");
+                }
+                const objLiteral = trimmed.slice(braceStart, braceEnd + 1);
+                // eslint-disable-next-line no-new-func
+                const evaluated = Function(`"use strict"; return (${objLiteral});`)();
+                if (!evaluated || typeof evaluated !== 'object') {
+                    throw new Error("Invalid Firebase config object.");
+                }
+                return evaluated;
+            }
+        }
+
+        function resolveFirebaseConfig() {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                return parseFirebaseConfigInput(__firebase_config);
+            }
+            const saved = localStorage.getItem(FIREBASE_CONFIG_STORAGE_KEY);
+            if (saved) {
+                return parseFirebaseConfigInput(saved);
+            }
+            return null;
+        }
+
+        window.openFirebaseConfigModal = function() {
+            const modal = document.getElementById('firebase-config-modal');
+            const input = document.getElementById('firebase-config-input');
+            if (input) {
+                const saved = localStorage.getItem(FIREBASE_CONFIG_STORAGE_KEY);
+                if (saved) input.value = saved;
+            }
+            if (modal) modal.classList.remove('hidden');
+            lucide.createIcons();
+        };
+
+        window.closeFirebaseConfigModal = function() {
+            const modal = document.getElementById('firebase-config-modal');
+            if (modal) modal.classList.add('hidden');
+        };
+
+        window.clearSavedFirebaseConfig = function() {
+            localStorage.removeItem(FIREBASE_CONFIG_STORAGE_KEY);
+            const input = document.getElementById('firebase-config-input');
+            if (input) input.value = '';
+            showToast("Cleared saved Firebase config.", "info");
+            closeFirebaseConfigModal();
+            initFirebase();
+        };
+
+        window.saveFirebaseConfigFromModal = function() {
+            const input = document.getElementById('firebase-config-input');
+            const raw = input ? input.value.trim() : '';
+            if (!raw) {
+                showToast("Paste your Firebase config first.", "error");
+                return;
+            }
+            try {
+                const parsed = parseFirebaseConfigInput(raw);
+                if (!parsed.apiKey || !parsed.projectId) {
+                    showToast("Config must include at least apiKey and projectId.", "error");
+                    return;
+                }
+                localStorage.setItem(FIREBASE_CONFIG_STORAGE_KEY, JSON.stringify(parsed, null, 2));
+                showToast("Firebase config saved! Connecting...", "success");
+                closeFirebaseConfigModal();
+                initFirebase();
+            } catch (err) {
+                console.error("Config parse error:", err);
+                showToast("Invalid Firebase config format.", "error");
+            }
+        };
+
+        async function initFirebase() {
+            try {
+                const firebaseConfig = resolveFirebaseConfig();
+                if (!firebaseConfig) {
+                    updateConnectionStatus(false, "Firebase Config Missing — Tap DB Config");
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUser = user;
+                        updateConnectionStatus(true, `Live • Room ${roomCode}`);
+                        attachFirestoreListeners();
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase init error:", error);
+                updateConnectionStatus(false, "Connection Error");
+                showToast("Failed to connect to live sync.", "error");
+            }
+        }
+
+        function attachFirestoreListeners() {
+            if (!db || !currentUser) return;
+            updateConnectionStatus(true, `Live • Room ${roomCode}`);
+
+            // Clean up existing listeners if switching rooms
+            if (unsubscribeResults) {
+                unsubscribeResults();
+                unsubscribeResults = null;
+            }
+            if (unsubscribeRoster) {
+                unsubscribeRoster();
+                unsubscribeRoster = null;
+            }
+            if (unsubscribeActiveRace) {
+                unsubscribeActiveRace();
+                unsubscribeActiveRace = null;
+            }
+
+            // 1. Listen to Live Results
+            const resultsCol = collection(db, 'artifacts', appId, 'public', 'data', `results_${roomCode}`);
+            unsubscribeResults = onSnapshot(resultsCol, (snapshot) => {
+                const incoming = [];
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data() || {};
+                    incoming.push({
+                        id: docSnap.id,
+                        eventName: data.eventName || 'General Event',
+                        category: data.category || 'Open',
+                        position: data.position || 'Participant',
+                        studentName: data.studentName || 'Unknown Runner',
+                        studentClass: data.studentClass || 'N/A',
+                        lane: data.lane || '',
+                        announced: Boolean(data.announced),
+                        createdAtMs: data.createdAtMs || Date.now()
+                    });
+                });
+
+                // Sort newest first
+                incoming.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+                // Detect brand-new unannounced entries after initial load
+                if (!isInitialLoad) {
+                    const existingIds = new Set(resultsData.map(r => r.id));
+                    const brandNew = incoming.filter(r => !existingIds.has(r.id) && !r.announced);
+                    if (brandNew.length > 0) {
+                        playNotificationChime();
+                    }
+                }
+
+                resultsData = incoming;
+                isInitialLoad = false;
+
+                updateBadges();
+                updateCommentaryFilters();
+                renderCommentaryFeed();
+                renderMobileRecentList();
+                renderMcqList();
+                renderLiveTrackStage();
+            }, (error) => {
+                console.error("Results listener error:", error);
+                updateConnectionStatus(false, "Sync Error");
+            });
+
+            // 2. Listen to Master Roster
+            const rosterCol = collection(db, 'artifacts', appId, 'public', 'data', `roster_${roomCode}`);
+            unsubscribeRoster = onSnapshot(rosterCol, (snapshot) => {
+                const loadedRoster = [];
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data() || {};
+                    loadedRoster.push({
+                        id: docSnap.id,
+                        eventName: data.eventName || 'General Event',
+                        category: data.category || 'Open',
+                        studentName: data.studentName || 'Runner',
+                        studentClass: data.studentClass || 'N/A',
+                        lane: data.lane || '',
+                        createdAtMs: data.createdAtMs || 0
+                    });
+                });
+
+                loadedRoster.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+                rosterData = loadedRoster;
+
+                syncTrackSelectionsWithRoster();
+                renderTrackEventPills();
+                renderTrackCategoryPills();
+                renderMcqList();
+                renderRosterManager();
+                populateStageManualSelector();
+                renderLiveTrackStage();
+            }, (error) => {
+                console.error("Roster listener error:", error);
+            });
+
+            // 3. Listen to Active Race Stage
+            const stageDocRef = doc(db, 'artifacts', appId, 'public', 'data', `stage_${roomCode}`, 'current');
+            unsubscribeActiveRace = onSnapshot(stageDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const d = docSnap.data() || {};
+                    activeRaceState = {
+                        eventName: d.eventName || '',
+                        category: d.category || '',
+                        status: d.status || 'lineup',
+                        updatedAtMs: d.updatedAtMs || Date.now()
+                    };
+                } else {
+                    activeRaceState = null;
+                }
+                updateTrackStageBadge();
+                renderLiveTrackStage();
+            }, (error) => {
+                console.error("Active race stage listener error:", error);
+            });
+        }
+
+        // =====================================================================
+        // TRACK MCQ PARTICIPANT PICKER LOGIC
+        // =====================================================================
+        function syncTrackSelectionsWithRoster() {
+            const events = [...new Set(rosterData.map(r => r.eventName))];
+            if (events.length > 0 && !events.includes(selectedEvent)) {
+                selectedEvent = events[0];
+            }
+
+            const categories = [...new Set(
+                rosterData.filter(r => r.eventName === selectedEvent).map(r => r.category)
+            )];
+            if (categories.length > 0 && !categories.includes(selectedCategory)) {
+                selectedCategory = categories[0];
+            }
+            updateSubmitButtonState();
+        }
+
+        function renderTrackEventPills() {
+            const container = document.getElementById('track-event-pills');
+            if (!container) return;
+
+            const events = [...new Set(rosterData.map(r => r.eventName))];
+            if (selectedEvent && !events.includes(selectedEvent)) {
+                events.unshift(selectedEvent);
+            }
+
+            if (events.length === 0) {
+                container.innerHTML = `<span class="text-xs text-slate-400 italic">No events in roster yet. Load sample in Roster Setup or tap + Custom Event.</span>`;
+                return;
+            }
+
+            container.innerHTML = events.map(ev => {
+                const active = ev === selectedEvent;
+                const cls = active
+                    ? "px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-extrabold shadow-2xs transition active:scale-95"
+                    : "px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold border border-slate-200 transition active:scale-95";
+                return `<button type="button" onclick="selectTrackEvent('${escapeAttr(ev)}')" class="${cls}">${escapeHTML(ev)}</button>`;
+            }).join('');
+        }
+
+        window.selectTrackEvent = function(ev) {
+            selectedEvent = ev;
+            selectedRunner = null;
+            const categories = [...new Set(
+                rosterData.filter(r => r.eventName === selectedEvent).map(r => r.category)
+            )];
+            selectedCategory = categories.length > 0 ? categories[0] : '';
+            renderTrackEventPills();
+            renderTrackCategoryPills();
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        window.toggleCustomEventInput = function() {
+            const box = document.getElementById('custom-event-box');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                document.getElementById('custom-event-input').focus();
+            }
+        };
+
+        window.applyCustomEvent = function() {
+            const input = document.getElementById('custom-event-input');
+            const val = input.value.trim();
+            if (!val) return;
+            selectedEvent = val;
+            selectedRunner = null;
+            input.value = '';
+            document.getElementById('custom-event-box').classList.add('hidden');
+            renderTrackEventPills();
+            renderTrackCategoryPills();
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        function renderTrackCategoryPills() {
+            const container = document.getElementById('track-category-pills');
+            if (!container) return;
+
+            const categories = [...new Set(
+                rosterData.filter(r => r.eventName === selectedEvent).map(r => r.category)
+            )];
+            if (selectedCategory && !categories.includes(selectedCategory)) {
+                categories.unshift(selectedCategory);
+            }
+
+            if (categories.length === 0) {
+                container.innerHTML = `<span class="text-xs text-slate-400 italic">Select an event or tap + Custom Category.</span>`;
+                return;
+            }
+
+            container.innerHTML = categories.map(cat => {
+                const active = cat === selectedCategory;
+                const cls = active
+                    ? "px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-extrabold shadow-2xs transition active:scale-95"
+                    : "px-3.5 py-2 rounded-xl bg-indigo-50/70 hover:bg-indigo-100 text-indigo-900 text-xs sm:text-sm font-bold border border-indigo-200 transition active:scale-95";
+                return `<button type="button" onclick="selectTrackCategory('${escapeAttr(cat)}')" class="${cls}">${escapeHTML(cat)}</button>`;
+            }).join('');
+        }
+
+        window.selectTrackCategory = function(cat) {
+            selectedCategory = cat;
+            selectedRunner = null;
+            renderTrackCategoryPills();
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        window.toggleCustomCategoryInput = function() {
+            const box = document.getElementById('custom-category-box');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                document.getElementById('custom-category-input').focus();
+            }
+        };
+
+        window.applyCustomCategory = function() {
+            const input = document.getElementById('custom-category-input');
+            const val = input.value.trim();
+            if (!val) return;
+            selectedCategory = val;
+            selectedRunner = null;
+            input.value = '';
+            document.getElementById('custom-category-box').classList.add('hidden');
+            renderTrackCategoryPills();
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        window.selectPosition = function(btn) {
+            selectedPosition = btn.getAttribute('data-pos');
+            document.getElementById('selected-position').value = selectedPosition;
+
+            document.querySelectorAll('.pos-btn').forEach(b => {
+                b.className = "pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-bold hover:bg-slate-50 transition active:scale-95";
+            });
+            btn.className = "pos-btn flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-950 font-extrabold shadow-2xs transition active:scale-95";
+            updateSubmitButtonState();
+        };
+
+        function advanceToNextPosition(currentPos) {
+            const order = ['1st Place', '2nd Place', '3rd Place', '4th Place', 'Participant'];
+            const idx = order.indexOf(currentPos);
+            const nextPos = (idx >= 0 && idx + 1 < order.length) ? order[idx + 1] : '1st Place';
+            const nextBtn = document.querySelector(`.pos-btn[data-pos="${nextPos}"]`);
+            if (nextBtn) {
+                selectPosition(nextBtn);
+            }
+        }
+
+        window.renderMcqList = function() {
+            const container = document.getElementById('mcq-options-container');
+            const badge = document.getElementById('mcq-count-badge');
+            const searchInput = document.getElementById('mcq-search-input');
+            if (!container) return;
+
+            const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+            const runners = rosterData.filter(r => {
+                if (r.eventName !== selectedEvent || r.category !== selectedCategory) return false;
+                if (!query) return true;
+                return (r.studentName || '').toLowerCase().includes(query) ||
+                       (r.studentClass || '').toLowerCase().includes(query) ||
+                       (r.lane || '').toLowerCase().includes(query);
+            });
+
+            if (badge) badge.textContent = runners.length;
+
+            if (runners.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center py-6 bg-white rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">
+                        No runners found for <strong>${escapeHTML(selectedEvent || 'this event')}</strong> (${escapeHTML(selectedCategory || 'category')}).<br>
+                        Use <strong>Walk-in Entry</strong> below or add runners in <strong>Roster Setup</strong>.
+                    </div>`;
+                return;
+            }
+
+            // Build lookup of already-sent results for this event & category
+            const sentMap = {};
+            resultsData.forEach(res => {
+                if (res.eventName === selectedEvent && res.category === selectedCategory) {
+                    const key = `${(res.studentName || '').toLowerCase()}|${(res.studentClass || '').toLowerCase()}`;
+                    sentMap[key] = res.position;
+                }
+            });
+
+            const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            container.innerHTML = runners.map((runner, idx) => {
+                const optionLabel = idx < letters.length ? letters[idx] : `#${idx + 1}`;
+                const isSelected = selectedRunner && !selectedRunner.isWalkIn && selectedRunner.id === runner.id;
+                const sentKey = `${runner.studentName.toLowerCase()}|${runner.studentClass.toLowerCase()}`;
+                const alreadySentPos = sentMap[sentKey];
+                const laneText = runner.lane || `Lane ${idx + 1}`;
+
+                const cardCls = isSelected
+                    ? "flex items-center gap-3 p-3.5 rounded-xl border-2 border-amber-500 bg-amber-50 shadow-xs cursor-pointer transition active:scale-[0.98]"
+                    : "flex items-center gap-3 p-3.5 rounded-xl border border-slate-300 bg-white hover:border-slate-400 cursor-pointer transition active:scale-[0.98]";
+
+                const circleCls = isSelected
+                    ? "w-8 h-8 rounded-full bg-amber-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0"
+                    : "w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-extrabold text-sm flex items-center justify-center border border-slate-300 shrink-0";
+
+                return `
+                    <div onclick="selectMcqRunner('${runner.id}')" class="${cardCls}" role="radio" aria-checked="${isSelected}">
+                        <div class="${circleCls}">${optionLabel}</div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                                ${escapeHTML(runner.studentName)}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <span class="text-[11px] font-extrabold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                    ${escapeHTML(laneText)}
+                                </span>
+                                <span class="text-xs font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                    Class ${escapeHTML(runner.studentClass)}
+                                </span>
+                                ${alreadySentPos ? `
+                                    <span class="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                                        ✓ Sent (${escapeHTML(alreadySentPos)})
+                                    </span>
+                                ` : ''}
+                            </div>
+                        </div>
+                        <div class="shrink-0">
+                            <div class="w-5 h-5 rounded-full border-2 ${isSelected ? 'border-amber-600 bg-amber-500' : 'border-slate-300'} flex items-center justify-center">
+                                ${isSelected ? '<div class="w-2 h-2 rounded-full bg-white"></div>' : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.selectMcqRunner = function(runnerId) {
+            const found = rosterData.find(r => r.id === runnerId);
+            if (!found) return;
+
+            selectedRunner = {
+                id: found.id,
+                studentName: found.studentName,
+                studentClass: found.studentClass,
+                lane: found.lane || '',
+                isWalkIn: false
+            };
+
+            document.getElementById('walkin-name').value = '';
+            document.getElementById('walkin-class').value = '';
+
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        window.toggleWalkInForm = function() {
+            const box = document.getElementById('walkin-form-box');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                document.getElementById('walkin-name').focus();
+            }
+        };
+
+        window.selectWalkInMode = function() {
+            const name = document.getElementById('walkin-name').value.trim();
+            const cls = document.getElementById('walkin-class').value.trim().toUpperCase();
+
+            if (name) {
+                selectedRunner = {
+                    id: 'walkin',
+                    studentName: name,
+                    studentClass: cls || 'N/A',
+                    lane: '',
+                    isWalkIn: true
+                };
+            } else {
+                selectedRunner = null;
+            }
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        function updateSubmitButtonState() {
+            const btn = document.getElementById('btn-send-mcq');
+            const label = document.getElementById('btn-send-mcq-label');
+            if (!btn || !label) return;
+
+            if (!selectedEvent || !selectedCategory) {
+                btn.disabled = true;
+                label.textContent = "Select Event & Category First";
+                return;
+            }
+
+            if (!selectedRunner || !selectedRunner.studentName) {
+                btn.disabled = true;
+                label.textContent = "Tap a Runner Card Above";
+                return;
+            }
+
+            btn.disabled = false;
+            label.textContent = `Send ${selectedPosition}: ${selectedRunner.studentName} & Next`;
+        }
+
+        window.resetTrackSelection = function() {
+            selectedRunner = null;
+            document.getElementById('walkin-name').value = '';
+            document.getElementById('walkin-class').value = '';
+            document.getElementById('mcq-search-input').value = '';
+            const firstPosBtn = document.querySelector('.pos-btn[data-pos="1st Place"]');
+            if (firstPosBtn) selectPosition(firstPosBtn);
+            renderMcqList();
+            updateSubmitButtonState();
+        };
+
+        window.submitMcqResult = async function() {
+            if (!db || !currentUser) {
+                showToast("Still connecting to live sync...", "error");
+                return;
+            }
+            if (!selectedEvent || !selectedCategory || !selectedRunner || !selectedRunner.studentName) {
+                showToast("Select Event, Category, and a Runner first.", "error");
+                return;
+            }
+
+            const btn = document.getElementById('btn-send-mcq');
+            if (btn) btn.disabled = true;
+
+            try {
+                const payload = {
+                    eventName: selectedEvent,
+                    category: selectedCategory,
+                    position: selectedPosition,
+                    studentName: selectedRunner.studentName,
+                    studentClass: selectedRunner.studentClass || 'N/A',
+                    lane: selectedRunner.lane || '',
+                    announced: false,
+                    createdAtMs: Date.now(),
+                    createdAt: serverTimestamp()
+                };
+
+                const resultsCol = collection(db, 'artifacts', appId, 'public', 'data', `results_${roomCode}`);
+                await addDoc(resultsCol, payload);
+
+                // Automatically mark stage as finished when logging a result
+                await broadcastRaceStage('finished', true);
+
+                showToast(`Sent ${selectedPosition}: ${selectedRunner.studentName}`, "success");
+
+                // Clear selected runner and advance position for fast multi-winner entry
+                const posJustSent = selectedPosition;
+                selectedRunner = null;
+                const walkinName = document.getElementById('walkin-name');
+                const walkinClass = document.getElementById('walkin-class');
+                if (walkinName) walkinName.value = '';
+                if (walkinClass) walkinClass.value = '';
+
+                advanceToNextPosition(posJustSent);
+                renderMcqList();
+                updateSubmitButtonState();
+            } catch (error) {
+                console.error("Error submitting MCQ result:", error);
+                showToast("Failed to send result.", "error");
+                updateSubmitButtonState();
+            }
+        };
+
+        // =====================================================================
+        // LIVE RACE STAGE & COMMENTARY FEED LOGIC
+        // =====================================================================
+        window.broadcastRaceStage = async function(stageStatus, silent = false) {
+            if (!db || !currentUser) {
+                if (!silent) showToast("Not connected to live sync yet.", "error");
+                return;
+            }
+            if (!selectedEvent || !selectedCategory) {
+                if (!silent) showToast("Select an Event and Category first.", "error");
+                return;
+            }
+
+            try {
+                const stageDocRef = doc(db, 'artifacts', appId, 'public', 'data', `stage_${roomCode}`, 'current');
+                await setDoc(stageDocRef, {
+                    eventName: selectedEvent,
+                    category: selectedCategory,
+                    status: stageStatus,
+                    updatedAtMs: Date.now(),
+                    updatedAt: serverTimestamp()
+                });
+
+                if (!silent) {
+                    const labels = {
+                        lineup: `Sent Start Lineup: ${selectedEvent} (${selectedCategory})`,
+                        racing: `Race Live: ${selectedEvent} (${selectedCategory})`,
+                        finished: `Race Finished: ${selectedEvent} (${selectedCategory})`
+                    };
+                    showToast(labels[stageStatus] || "Stage updated", "success");
+                }
+            } catch (error) {
+                console.error("Broadcast stage error:", error);
+                if (!silent) showToast("Could not update race stage.", "error");
+            }
+        };
+
+        function updateTrackStageBadge() {
+            const badge = document.getElementById('track-stage-badge');
+            if (!badge) return;
+
+            if (!activeRaceState || !activeRaceState.eventName) {
+                badge.className = "text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700";
+                badge.textContent = "Not Broadcasting";
+                return;
+            }
+
+            if (activeRaceState.status === 'racing') {
+                badge.className = "text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40";
+                badge.textContent = `LIVE • ${activeRaceState.eventName}`;
+            } else if (activeRaceState.status === 'finished') {
+                badge.className = "text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+                badge.textContent = `FINISHED • ${activeRaceState.eventName}`;
+            } else {
+                badge.className = "text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40";
+                badge.textContent = `LINEUP • ${activeRaceState.eventName}`;
+            }
+        }
+
+        function getRosterRacePairs() {
+            const seen = new Set();
+            const pairs = [];
+            rosterData.forEach(r => {
+                const key = `${r.eventName}|||${r.category}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    pairs.push({ eventName: r.eventName, category: r.category, key });
+                }
+            });
+            return pairs;
+        }
+
+        function populateStageManualSelector() {
+            const select = document.getElementById('stage-manual-selector');
+            if (!select) return;
+            const pairs = getRosterRacePairs();
+            const currentVal = select.value;
+
+            select.innerHTML = `<option value="">Browse Upcoming Lineups...</option>` + pairs.map(p =>
+                `<option value="${escapeAttr(p.key)}">${escapeHTML(p.eventName)} — ${escapeHTML(p.category)}</option>`
+            ).join('');
+
+            if (pairs.some(p => p.key === currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        window.handleManualStageSelect = function(key) {
+            if (!key) return;
+            const [ev, cat] = key.split('|||');
+            activeRaceState = {
+                eventName: ev,
+                category: cat,
+                status: 'lineup',
+                updatedAtMs: Date.now()
+            };
+            renderLiveTrackStage();
+        };
+
+        window.advanceToNextRosterRace = function() {
+            const pairs = getRosterRacePairs();
+            if (pairs.length === 0) {
+                showToast("Add events to Roster Setup first.", "info");
+                return;
+            }
+
+            let nextIndex = 0;
+            if (activeRaceState && activeRaceState.eventName) {
+                const idx = pairs.findIndex(p => p.eventName === activeRaceState.eventName && p.category === activeRaceState.category);
+                if (idx >= 0) {
+                    nextIndex = (idx + 1) % pairs.length;
+                }
+            }
+
+            const nextRace = pairs[nextIndex];
+            activeRaceState = {
+                eventName: nextRace.eventName,
+                category: nextRace.category,
+                status: 'lineup',
+                updatedAtMs: Date.now()
+            };
+
+            const select = document.getElementById('stage-manual-selector');
+            if (select) select.value = nextRace.key;
+
+            renderLiveTrackStage();
+            showToast(`Loaded lineup: ${nextRace.eventName} (${nextRace.category})`, "info");
+        };
+
+        window.renderLiveTrackStage = function() {
+            const titleEl = document.getElementById('stage-event-title');
+            const statusPill = document.getElementById('stage-status-pill');
+            const statusText = document.getElementById('stage-status-text');
+            const bannerHeader = document.getElementById('stage-banner-header');
+            const bodyEl = document.getElementById('stage-body-content');
+            if (!titleEl || !bodyEl) return;
+
+            let stageEvent = activeRaceState && activeRaceState.eventName ? activeRaceState.eventName : '';
+            let stageCategory = activeRaceState && activeRaceState.category ? activeRaceState.category : '';
+            let stageStatus = activeRaceState && activeRaceState.status ? activeRaceState.status : 'lineup';
+
+            // Default to first event in roster if nothing has been pushed yet
+            if (!stageEvent && rosterData.length > 0) {
+                stageEvent = rosterData[0].eventName;
+                stageCategory = rosterData[0].category;
+                stageStatus = 'lineup';
+            }
+
+            if (!stageEvent) {
+                titleEl.textContent = "Waiting for Race Lineup...";
+                if (statusText) statusText.textContent = "STANDBY";
+                bodyEl.innerHTML = `
+                    <div class="text-center py-8 text-slate-500 text-sm">
+                        Load or import your runner roster in <strong>Roster Setup</strong> to display pre-race lane lineups, or tap <strong>1. Send Start Lineup</strong> on the Track MCQ screen.
+                    </div>`;
+                return;
+            }
+
+            titleEl.textContent = `${stageEvent} — ${stageCategory}`;
+
+            const raceRunners = rosterData.filter(r => r.eventName === stageEvent && r.category === stageCategory);
+            const raceResults = resultsData.filter(r => r.eventName === stageEvent && r.category === stageCategory);
+
+            // Update banner styling based on race status
+            if (stageStatus === 'racing') {
+                if (bannerHeader) bannerHeader.className = "bg-amber-950 text-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3";
+                if (statusPill) statusPill.className = "px-3 py-1 rounded-full bg-amber-500/30 border border-amber-400 text-amber-200 text-xs font-black uppercase tracking-wider flex items-center gap-1.5";
+                if (statusText) statusText.textContent = "RACING LIVE";
+            } else if (stageStatus === 'finished' || raceResults.length > 0) {
+                if (bannerHeader) bannerHeader.className = "bg-emerald-950 text-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3";
+                if (statusPill) statusPill.className = "px-3 py-1 rounded-full bg-emerald-500/30 border border-emerald-400 text-emerald-200 text-xs font-black uppercase tracking-wider flex items-center gap-1.5";
+                if (statusText) statusText.textContent = "OFFICIAL RESULTS";
+            } else {
+                if (bannerHeader) bannerHeader.className = "bg-indigo-950 text-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3";
+                if (statusPill) statusPill.className = "px-3 py-1 rounded-full bg-indigo-500/30 border border-indigo-400 text-indigo-200 text-xs font-black uppercase tracking-wider flex items-center gap-1.5";
+                if (statusText) statusText.textContent = "PRE-RACE LINEUP";
+            }
+
+            // Show podium results when finished or results have arrived
+            if (stageStatus === 'finished' || raceResults.length > 0) {
+                const posRank = {
+                    '1st Place': 1,
+                    '2nd Place': 2,
+                    '3rd Place': 3,
+                    '4th Place': 4,
+                    'Participant': 5
+                };
+                const sortedResults = [...raceResults].sort((a, b) => {
+                    const ra = posRank[a.position] || 99;
+                    const rb = posRank[b.position] || 99;
+                    if (ra !== rb) return ra - rb;
+                    return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+                });
+
+                const top3 = sortedResults.filter(r => ['1st Place', '2nd Place', '3rd Place'].includes(r.position));
+                const summaryLine = top3.length > 0
+                    ? top3.map(w => `${w.position}: ${w.studentName} (Class ${w.studentClass})`).join(' • ')
+                    : sortedResults.map(w => `${w.studentName} (Class ${w.studentClass})`).join(' • ');
+
+                bodyEl.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex items-start gap-2.5">
+                            <i data-lucide="mic" class="w-5 h-5 text-emerald-700 shrink-0 mt-0.5"></i>
+                            <div class="text-xs sm:text-sm font-bold text-emerald-950">
+                                <span class="uppercase tracking-wider text-[11px] text-emerald-700 block mb-0.5">Winner Announcement Script</span>
+                                "Official results for the ${escapeHTML(stageCategory)} ${escapeHTML(stageEvent)}: ${escapeHTML(summaryLine)}."
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            ${sortedResults.map(res => `
+                                <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between gap-2">
+                                    <div>${getPositionBadgeHTML(res.position)}</div>
+                                    <div class="text-xl font-black text-slate-950">${escapeHTML(res.studentName)}</div>
+                                    <div class="text-xs font-extrabold text-slate-600">
+                                        Class ${escapeHTML(res.studentClass)} ${res.lane ? `• ${escapeHTML(res.lane)}` : ''}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        <div class="flex items-center justify-end pt-1">
+                            <button type="button" onclick="advanceToNextRosterRace()"
+                                class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold rounded-xl transition flex items-center gap-1.5">
+                                <span>Load Next Event Lineup</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4 text-amber-400"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            // Otherwise show Pre-Race / Live Track Lineup
+            if (raceRunners.length === 0) {
+                bodyEl.innerHTML = `
+                    <div class="text-center py-6 text-sm text-slate-500">
+                        No lane roster entries found for <strong>${escapeHTML(stageEvent)} (${escapeHTML(stageCategory)})</strong>.
+                    </div>`;
+                return;
+            }
+
+            const lineupScriptParts = raceRunners.map((r, i) => {
+                const laneLabel = r.lane || `Lane ${i + 1}`;
+                return `${laneLabel}: ${r.studentName} of Class ${r.studentClass}`;
+            });
+
+            bodyEl.innerHTML = `
+                <div class="space-y-4">
+                    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 flex items-start gap-2.5">
+                        <i data-lucide="mic" class="w-5 h-5 text-indigo-700 shrink-0 mt-0.5"></i>
+                        <div class="text-xs sm:text-sm font-bold text-indigo-950">
+                            <span class="uppercase tracking-wider text-[11px] text-indigo-700 block mb-0.5">Pre-Race Lineup Readout</span>
+                            "Lineup for the ${escapeHTML(stageCategory)} ${escapeHTML(stageEvent)} — ${escapeHTML(lineupScriptParts.join(', '))}."
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        ${raceRunners.map((r, idx) => `
+                            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs flex items-center gap-3">
+                                <div class="px-2.5 py-1.5 rounded-lg bg-indigo-900 text-white font-black text-xs shrink-0">
+                                    ${escapeHTML(r.lane || `Lane ${idx + 1}`)}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-sm sm:text-base font-black text-slate-900 truncate">${escapeHTML(r.studentName)}</div>
+                                    <div class="text-xs font-bold text-slate-600">Class ${escapeHTML(r.studentClass)}</div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        };
+
+        window.renderCommentaryFeed = function() {
+            const evFilter = document.getElementById('filter-event')?.value || 'ALL';
+            const catFilter = document.getElementById('filter-category')?.value || 'ALL';
+
+            const filtered = resultsData.filter(item => {
+                if (evFilter !== 'ALL' && item.eventName !== evFilter) return false;
+                if (catFilter !== 'ALL' && item.category !== catFilter) return false;
+                return true;
+            });
+
+            const unannounced = filtered.filter(item => !item.announced);
+            const announced = filtered.filter(item => item.announced);
+
+            const unannouncedGrid = document.getElementById('unannounced-grid');
+            const unannouncedEmpty = document.getElementById('unannounced-empty');
+            const announcedSection = document.getElementById('announced-section');
+            const announcedList = document.getElementById('announced-list');
+            const announcedCountLabel = document.getElementById('announced-count-label');
+
+            if (!unannouncedGrid || !unannouncedEmpty || !announcedSection || !announcedList || !announcedCountLabel) return;
+
+            if (unannounced.length === 0) {
+                unannouncedGrid.innerHTML = '';
+                unannouncedEmpty.classList.remove('hidden');
+            } else {
+                unannouncedEmpty.classList.add('hidden');
+                unannouncedGrid.innerHTML = unannounced.map(item => `
+                    <article class="bg-white rounded-2xl border-2 border-amber-400 shadow-md p-5 flex flex-col justify-between gap-4 new-card-anim">
+                        <div>
+                            <!-- Event & Category Header -->
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold uppercase tracking-wide">
+                                        ${escapeHTML(item.eventName)}
+                                    </span>
+                                    <span class="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-900 border border-indigo-200 text-xs font-extrabold">
+                                        ${escapeHTML(item.category)}
+                                    </span>
+                                </div>
+                                <span class="text-xs font-semibold text-slate-400">${formatTimeAgo(item.createdAtMs)}</span>
+                            </div>
+
+                            <!-- Oversized Student Name + Live Script Prompt -->
+                            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2.5">
+                                <div class="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight leading-snug">
+                                    ${escapeHTML(item.studentName)}
+                                </div>
+                                <div class="pt-2 border-t border-slate-200/80 flex items-start gap-2 text-xs sm:text-sm font-semibold text-slate-600">
+                                    <i data-lucide="mic" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                                    <span class="italic">${escapeHTML(buildLiveScriptPrompt(item))}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Footer -->
+                        <div class="flex items-center gap-2 pt-1">
+                            <button onclick="toggleAnnouncedStatus('${item.id}', false)" 
+                                class="flex-1 py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base rounded-xl shadow-xs active:scale-[0.99] transition flex items-center justify-center gap-2">
+                                <i data-lucide="check-circle" class="w-5 h-5"></i>
+                                <span>Mark as Announced</span>
+                            </button>
+                            <button onclick="deleteResultEntry('${item.id}')" title="Delete entry"
+                                class="p-3.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl border border-slate-200 transition">
+                                <i data-lucide="trash-2" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </article>
+                `).join('');
+            }
+
+            // Render Announced Archive
+            announcedCountLabel.textContent = `${announced.length} announced`;
+            if (statusFilter === 'unannounced' && announced.length === 0) {
+                announcedSection.classList.add('hidden');
+            } else {
+                announcedSection.classList.remove('hidden');
+                if (announced.length === 0) {
+                    announcedList.innerHTML = `<p class="text-sm text-slate-400 col-span-full py-4">No announced history for this filter yet.</p>`;
+                } else {
+                    announcedList.innerHTML = announced.map(item => `
+                        <article class="bg-slate-100/80 rounded-xl border border-slate-200 p-4 opacity-80 hover:opacity-100 transition flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-1.5">
+                                    <span class="text-xs font-extrabold text-slate-600 uppercase">${escapeHTML(item.eventName)} • ${escapeHTML(item.category)}</span>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">${escapeHTML(item.position)}</span>
+                                </div>
+                                <div class="text-lg font-extrabold text-slate-800 line-through decoration-slate-400">
+                                    ${escapeHTML(item.studentName)}
+                                </div>
+                                <div class="text-xs font-bold text-slate-600 mt-1">
+                                    Class ${escapeHTML(item.studentClass)} ${item.lane ? `• ${escapeHTML(item.lane)}` : ''}
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+                                <span class="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Announced
+                                </span>
+                                <button onclick="toggleAnnouncedStatus('${item.id}', true)" class="text-xs font-bold text-slate-600 hover:text-slate-900 underline">
+                                    Undo (Move to Queue)
+                                </button>
+                            </div>
+                        </article>
+                    `).join('');
+                }
+            }
+
+            lucide.createIcons();
+        };
+
+        // =====================================================================
+        // COMMENTARY BOX CONTROLS & FILTERING
+        // =====================================================================
+        window.toggleAnnouncedStatus = async function(docId, currentStatus) {
+            if (!db || !currentUser) return;
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', `results_${roomCode}`, docId);
+                await updateDoc(docRef, {
+                    announced: !currentStatus,
+                    announcedAtMs: !currentStatus ? Date.now() : null
+                });
+            } catch (error) {
+                console.error("Error toggling status:", error);
+                showToast("Could not update status.", "error");
+            }
+        };
+
+        window.deleteResultEntry = async function(docId) {
+            if (!db || !currentUser) return;
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', `results_${roomCode}`, docId);
+                await deleteDoc(docRef);
+                showToast("Result removed", "info");
+            } catch (error) {
+                console.error("Error deleting entry:", error);
+                showToast("Could not delete entry.", "error");
+            }
+        };
+
+        window.setStatusFilter = function(filter) {
+            statusFilter = filter;
+            const btnUnannounced = document.getElementById('filter-status-unannounced');
+            const btnAll = document.getElementById('filter-status-all');
+
+            if (filter === 'unannounced') {
+                btnUnannounced.className = "px-3 py-1.5 text-xs font-extrabold rounded-lg bg-amber-500 text-slate-950 shadow-2xs transition";
+                btnAll.className = "px-3 py-1.5 text-xs font-bold rounded-lg text-slate-300 hover:text-white transition";
+            } else {
+                btnAll.className = "px-3 py-1.5 text-xs font-extrabold rounded-lg bg-amber-500 text-slate-950 shadow-2xs transition";
+                btnUnannounced.className = "px-3 py-1.5 text-xs font-bold rounded-lg text-slate-300 hover:text-white transition";
+            }
+            renderCommentaryFeed();
+        };
+
+        function updateCommentaryFilters() {
+            const evSelect = document.getElementById('filter-event');
+            const catSelect = document.getElementById('filter-category');
+            if (!evSelect || !catSelect) return;
+
+            const currEv = evSelect.value;
+            const currCat = catSelect.value;
+
+            const uniqueEvents = [...new Set(resultsData.map(item => item.eventName))].sort();
+            const uniqueCats = [...new Set(resultsData.map(item => item.category))].sort();
+
+            evSelect.innerHTML = `<option value="ALL">All Events (${resultsData.length})</option>`;
+            uniqueEvents.forEach(ev => {
+                const opt = document.createElement('option');
+                opt.value = ev;
+                opt.textContent = ev;
+                evSelect.appendChild(opt);
+            });
+            if (uniqueEvents.includes(currEv)) evSelect.value = currEv;
+
+            catSelect.innerHTML = `<option value="ALL">All Categories</option>`;
+            uniqueCats.forEach(cat => {
+                const opt = document.createElement('option');
+                opt.value = cat;
+                opt.textContent = cat;
+                catSelect.appendChild(opt);
+            });
+            if (uniqueCats.includes(currCat)) catSelect.value = currCat;
+        }
+
+        function updateBadges() {
+            const unannouncedCount = resultsData.filter(r => !r.announced).length;
+            const totalCount = resultsData.length;
+
+            const statUn = document.getElementById('stat-unannounced');
+            const statTot = document.getElementById('stat-total');
+            if (statUn) statUn.textContent = `${unannouncedCount} To Announce`;
+            if (statTot) statTot.textContent = `${totalCount} Total`;
+
+            const mobileBadge = document.getElementById('mobile-pending-badge');
+            const desktopBadge = document.getElementById('desktop-pending-badge');
+
+            if (unannouncedCount > 0) {
+                if (mobileBadge) {
+                    mobileBadge.textContent = `${unannouncedCount} New`;
+                    mobileBadge.classList.remove('hidden');
+                }
+                if (desktopBadge) {
+                    desktopBadge.textContent = unannouncedCount;
+                    desktopBadge.classList.remove('hidden');
+                }
+            } else {
+                if (mobileBadge) mobileBadge.classList.add('hidden');
+                if (desktopBadge) desktopBadge.classList.add('hidden');
+            }
+        }
+
+        function getPositionBadgeHTML(position) {
+            if (position === '1st Place') {
+                return `<span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-950 border-2 border-amber-400 font-black text-base shadow-2xs">
+                            🥇 1st PLACE
+                        </span>`;
+            } else if (position === '2nd Place') {
+                return `<span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-900 border-2 border-slate-400 font-black text-base shadow-2xs">
+                            🥈 2nd PLACE
+                        </span>`;
+            } else if (position === '3rd Place') {
+                return `<span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-orange-100 text-orange-950 border-2 border-orange-400 font-black text-base shadow-2xs">
+                            🥉 3rd PLACE
+                        </span>`;
+            } else if (position === '4th Place') {
+                return `<span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-100 text-indigo-950 border-2 border-indigo-400 font-black text-base shadow-2xs">
+                            🏅 4th PLACE
+                        </span>`;
+            }
+            return `<span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-100 text-blue-950 border border-blue-300 font-extrabold text-sm">
+                        🏃 PARTICIPANT
+                    </span>`;
+        }
+
+        function buildLiveScriptPrompt(item) {
+            if (item.position === 'Participant') {
+                return `"Representing Class ${item.studentClass} in the ${item.category} ${item.eventName}: ${item.studentName}!"`;
+            }
+            return `"In ${item.position} for the ${item.category} ${item.eventName}: ${item.studentName} from Class ${item.studentClass}!"`;
+        }
+
+        function formatTimeAgo(ms) {
+            if (!ms) return 'Just now';
+            const diffSec = Math.floor((Date.now() - ms) / 1000);
+            if (diffSec < 60) return 'Just now';
+            const diffMin = Math.floor(diffSec / 60);
+            if (diffMin < 60) return `${diffMin}m ago`;
+            const diffHr = Math.floor(diffMin / 60);
+            return `${diffHr}h ago`;
+        }
+
+        function renderMobileRecentList() {
+            const container = document.getElementById('mobile-recent-list');
+            if (!container) return;
+            const recent = resultsData.slice(0, 5);
+
+            if (recent.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-6 bg-white rounded-xl border border-slate-200 text-sm text-slate-400">
+                        No results sent yet today.
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = recent.map(item => `
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-3 shadow-2xs">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-black px-2 py-0.5 rounded bg-slate-100 text-slate-800">${escapeHTML(item.position)}</span>
+                            <span class="text-xs font-bold text-slate-500 truncate">${escapeHTML(item.eventName)} • ${escapeHTML(item.category)}</span>
+                        </div>
+                        <div class="text-sm font-extrabold text-slate-900 truncate mt-1">
+                            ${escapeHTML(item.studentName)} <span class="text-slate-500 font-semibold">(Class ${escapeHTML(item.studentClass)})</span>
+                        </div>
+                    </div>
+                    <div class="shrink-0">
+                        ${item.announced 
+                            ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200"><i data-lucide="check" class="w-3 h-3"></i> Read</span>`
+                            : `<span class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200">Sent</span>`
+                        }
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // =====================================================================
+        // ROSTER SETUP & BULK IMPORT LOGIC
+        // =====================================================================
+        function splitNameAndClass(text) {
+            const cleaned = text.trim();
+            const parenMatch = cleaned.match(/^(.+?)\s*\(([^)]+)\)$/);
+            if (parenMatch) {
+                return { name: parenMatch[1].trim(), cls: parenMatch[2].trim().toUpperCase() };
+            }
+            const dashIdx = cleaned.lastIndexOf('-');
+            if (dashIdx > 0) {
+                const left = cleaned.slice(0, dashIdx).trim();
+                const right = cleaned.slice(dashIdx + 1).trim();
+                if (right.length <= 8) {
+                    return { name: left, cls: right.toUpperCase() };
+                }
+            }
+            return { name: cleaned, cls: 'N/A' };
+        }
+
+        function parseBulkRosterText(rawText) {
+            const lines = (rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const parsed = [];
+            let currentEvent = 'General Event';
+            let currentCategory = 'Open';
+            let autoLaneCounter = 1;
+
+            lines.forEach((line) => {
+                // Header format: [Event Name - Category] or [Event Name]
+                const headerMatch = line.match(/^\[(.+?)\]$/);
+                if (headerMatch) {
+                    const parts = headerMatch[1].split(/\s*[-–|]\s*/);
+                    currentEvent = (parts[0] || 'General Event').trim();
+                    currentCategory = (parts[1] || 'Open').trim();
+                    autoLaneCounter = 1;
+                    return;
+                }
+
+                // Pipe or Tab delimited: Event | Category | Name - Class | Lane
+                if (line.includes('|') || line.includes('\t')) {
+                    const cols = line.split(/[|\t]/).map(c => c.trim()).filter(Boolean);
+                    if (cols.length >= 3) {
+                        const ev = cols[0];
+                        const cat = cols[1];
+                        const { name, cls } = splitNameAndClass(cols[2]);
+                        const lane = cols[3] ? cols[3].trim() : `Lane ${autoLaneCounter++}`;
+                        parsed.push({ eventName: ev, category: cat, studentName: name, studentClass: cls, lane });
+                        return;
+                    }
+                    if (cols.length === 2) {
+                        const { name, cls } = splitNameAndClass(cols[0]);
+                        const lane = cols[1].trim();
+                        parsed.push({ eventName: currentEvent, category: currentCategory, studentName: name, studentClass: cls, lane });
+                        return;
+                    }
+                }
+
+                // Optional "Lane 1: Name - Class" prefix under a header
+                let lane = '';
+                let runnerPart = line;
+                const lanePrefix = line.match(/^(Lane\s*\d+|Track\s*\d+)\s*[:\-]\s*(.+)$/i);
+                if (lanePrefix) {
+                    lane = lanePrefix[1].replace(/^track/i, 'Lane').trim();
+                    runnerPart = lanePrefix[2].trim();
+                } else {
+                    lane = `Lane ${autoLaneCounter++}`;
+                }
+
+                const { name, cls } = splitNameAndClass(runnerPart);
+                if (name) {
+                    parsed.push({
+                        eventName: currentEvent,
+                        category: currentCategory,
+                        studentName: name,
+                        studentClass: cls,
+                        lane
+                    });
+                }
+            });
+
+            return parsed;
+        }
+
+        window.handleBulkImport = async function() {
+            if (!db || !currentUser) {
+                showToast("Not connected to server yet.", "error");
+                return;
+            }
+            const textarea = document.getElementById('bulk-paste-textarea');
+            const raw = textarea ? textarea.value : '';
+            const items = parseBulkRosterText(raw);
+
+            if (items.length === 0) {
+                showToast("Could not detect any runners. Check the format examples.", "error");
+                return;
+            }
+
+            try {
+                const rosterCol = collection(db, 'artifacts', appId, 'public', 'data', `roster_${roomCode}`);
+                const batch = writeBatch(db);
+                items.forEach(item => {
+                    const ref = doc(rosterCol);
+                    batch.set(ref, { ...item, createdAtMs: Date.now() });
+                });
+                await batch.commit();
+                textarea.value = '';
+                showToast(`Imported ${items.length} runners to live roster!`, "success");
+            } catch (error) {
+                console.error("Bulk import error:", error);
+                showToast("Failed to import roster.", "error");
+            }
+        };
+
+        window.handleSingleRosterAdd = async function(e) {
+            e.preventDefault();
+            if (!db || !currentUser) {
+                showToast("Not connected to server yet.", "error");
+                return;
+            }
+
+            const eventInput = document.getElementById('single-event');
+            const catInput = document.getElementById('single-category');
+            const nameInput = document.getElementById('single-name');
+            const classInput = document.getElementById('single-class');
+            const laneInput = document.getElementById('single-lane');
+
+            const eventName = (eventInput?.value || '').trim();
+            const category = (catInput?.value || '').trim();
+            const studentName = (nameInput?.value || '').trim();
+            const studentClass = (classInput?.value || '').trim().toUpperCase();
+            let lane = (laneInput?.value || '').trim();
+
+            if (!eventName || !category || !studentName || !studentClass) {
+                showToast("Please fill in all required runner fields.", "error");
+                return;
+            }
+
+            if (!lane) {
+                const countInGroup = rosterData.filter(r => r.eventName === eventName && r.category === category).length;
+                lane = `Lane ${countInGroup + 1}`;
+            }
+
+            try {
+                const rosterCol = collection(db, 'artifacts', appId, 'public', 'data', `roster_${roomCode}`);
+                await addDoc(rosterCol, {
+                    eventName,
+                    category,
+                    studentName,
+                    studentClass,
+                    lane,
+                    createdAtMs: Date.now()
+                });
+
+                if (nameInput) nameInput.value = '';
+                if (classInput) classInput.value = '';
+                if (laneInput) laneInput.value = '';
+                if (nameInput) nameInput.focus();
+
+                showToast(`Added ${studentName} (${lane})`, "success");
+            } catch (error) {
+                console.error("Single roster add error:", error);
+                showToast("Failed to add runner.", "error");
+            }
+        };
+
+        window.loadSampleRoster = async function() {
+            if (!db || !currentUser) {
+                showToast("Not connected to server yet.", "error");
+                return;
+            }
+
+            const sampleText = `
+[100m Sprint - U-14 Boys]
+Lane 1: Aarav Sharma - 8-A
+Lane 2: Rohan Verma - 8-B
+Lane 3: Siddharth Kulkarni - 8-C
+Lane 4: Vivaan Patel - 8-A
+
+[200m Sprint - U-17 Girls]
+Lane 1: Ananya Deshmukh - 11-A
+Lane 2: Kavya Nair - 11-C
+Lane 3: Diya Iyer - 11-B
+Lane 4: Meera Joshi - 10-A
+            `.trim();
+
+            const items = parseBulkRosterText(sampleText);
+            try {
+                const rosterCol = collection(db, 'artifacts', appId, 'public', 'data', `roster_${roomCode}`);
+                const batch = writeBatch(db);
+                items.forEach(item => {
+                    const ref = doc(rosterCol);
+                    batch.set(ref, { ...item, createdAtMs: Date.now() });
+                });
+                await batch.commit();
+                showToast("Loaded sample roster for 100m & 200m!", "success");
+            } catch (error) {
+                console.error("Sample roster error:", error);
+                showToast("Could not load sample roster.", "error");
+            }
+        };
+
+        window.confirmClearRoster = function() {
+            const modal = document.getElementById('clear-roster-modal');
+            const modalRoom = document.getElementById('modal-room-name');
+            if (modalRoom) modalRoom.textContent = roomCode;
+            if (modal) modal.classList.remove('hidden');
+        };
+
+        window.closeClearRosterModal = function() {
+            const modal = document.getElementById('clear-roster-modal');
+            if (modal) modal.classList.add('hidden');
+        };
+
+        window.executeClearRoster = async function() {
+            closeClearRosterModal();
+            if (!db || !currentUser || rosterData.length === 0) return;
+            try {
+                const batch = writeBatch(db);
+                rosterData.forEach(r => {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', `roster_${roomCode}`, r.id);
+                    batch.delete(ref);
+                });
+                await batch.commit();
+                showToast("Master roster cleared.", "info");
+            } catch (error) {
+                console.error("Clear roster error:", error);
+                showToast("Failed to clear roster.", "error");
+            }
+        };
+
+        window.deleteRosterRunner = async function(runnerId) {
+            if (!db || !currentUser || !runnerId) return;
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', `roster_${roomCode}`, runnerId);
+                await deleteDoc(ref);
+                showToast("Runner removed from roster.", "info");
+            } catch (error) {
+                console.error("Delete runner error:", error);
+                showToast("Could not remove runner.", "error");
+            }
+        };
+
+        function renderRosterManager() {
+            const container = document.getElementById('roster-grouped-container');
+            const countLabel = document.getElementById('roster-total-count');
+            const datalist = document.getElementById('existing-events-datalist');
+            if (countLabel) countLabel.textContent = rosterData.length;
+
+            if (datalist) {
+                const uniqueEvents = [...new Set(rosterData.map(r => r.eventName))];
+                datalist.innerHTML = uniqueEvents.map(ev => `<option value="${escapeAttr(ev)}">`).join('');
+            }
+
+            if (!container) return;
+            if (rosterData.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl border-2 border-dashed border-slate-300 p-10 text-center">
+                        <p class="text-sm font-bold text-slate-600">No runners registered yet.</p>
+                        <p class="text-xs text-slate-400 mt-1">Click <strong>Load Sample Roster</strong> above to test or paste your participant list.</p>
+                    </div>`;
+                return;
+            }
+
+            const groups = {};
+            rosterData.forEach(r => {
+                const key = `${r.eventName}|||${r.category}`;
+                if (!groups[key]) {
+                    groups[key] = { eventName: r.eventName, category: r.category, runners: [] };
+                }
+                groups[key].runners.push(r);
+            });
+
+            container.innerHTML = Object.values(groups).map(grp => `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                    <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-sm font-black">${escapeHTML(grp.eventName)}</div>
+                            <div class="text-[11px] font-bold text-amber-400">${escapeHTML(grp.category)}</div>
+                        </div>
+                        <span class="text-xs font-extrabold bg-slate-800 px-2.5 py-1 rounded-full text-slate-200">
+                            ${grp.runners.length} Runners
+                        </span>
+                    </div>
+                    <div class="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                        ${grp.runners.map((runner, idx) => `
+                            <div class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
+                                <div class="min-w-0 flex items-center flex-wrap gap-1.5">
+                                    <span class="text-[11px] font-extrabold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">${escapeHTML(runner.lane || `Lane ${idx + 1}`)}</span>
+                                    <span class="text-sm font-bold text-slate-800">${escapeHTML(runner.studentName)}</span>
+                                    <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">Class ${escapeHTML(runner.studentClass)}</span>
+                                </div>
+                                <button type="button" onclick="deleteRosterRunner('${runner.id}')" class="text-slate-400 hover:text-rose-600 p-1 rounded transition" title="Remove runner">
+                                    <i data-lucide="x" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // =====================================================================
+        // BOOTSTRAP ON LOAD
+        // =====================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedRoom = localStorage.getItem('sportsday_room_code');
+            if (savedRoom) {
+                roomCode = savedRoom;
+                const roomInput = document.getElementById('room-code-input');
+                if (roomInput) roomInput.value = roomCode;
+            }
+
+            consumeConfigFromUrlHash();
+
+            const rawHash = window.location.hash.replace(/^#/, '');
+            const modePart = rawHash.split('&')[0];
+            if (modePart === 'commentary' || modePart === 'roster' || modePart === 'track') {
+                switchMode(modePart);
+            } else {
+                switchMode('track');
+            }
+
+            renderTrackEventPills();
+            renderTrackCategoryPills();
+            renderMcqList();
+            renderLiveTrackStage();
+            lucide.createIcons();
+            initFirebase();
+        });
+    </script>
+</body>
+</html>
